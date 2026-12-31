@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NZ Tides</title>
+<meta name="claude:search" content="A New Zealand tide chart app. Load LINZ tide prediction CSV files for any location, then see the current height, a tide curve and high and low times for each day.">
+<style>
+:root{--bg:#eef6f8;--card:#fff;--ink:#0d2a35;--mute:#57707a;--sea:#0b7a99;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#07171e;--card:#102731;--ink:#e6f4f8;--mute:#93aeb8;--sea:#4cc3df;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#07171e;--card:#102731;--ink:#e6f4f8;--mute:#93aeb8;--sea:#4cc3df;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+.c{background:var(--card);border-radius:16px;padding:14px;margin:12px 0}
+select,input,button,.b{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--sea);border-radius:10px;padding:8px 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.big{font-size:42px;font-weight:700;color:var(--sea)}.m{color:var(--mute);font-size:14px}
+svg{width:100%;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair;overflow:visible}#rd{font-size:20px;margin:0 0 16px}text{fill:var(--mute);font-size:11px}
+li{display:flex;justify-content:space-between;padding:6px 0}ul{list-style:none;padding:0;margin:0}
+</style>
+<main>
+<h1>Tides</h1>
+<div class="row"><select id="loc" aria-label="Location"></select><input id="day" type="date" aria-label="Date"></div>
+<div id="view"></div>
+<div class="c">
+<b>Add a location</b>
+<p class="m">On LINZ’s tide predictions page, download the yearly CSV for your spot, then choose it below. The file name becomes the location name.</p>
+<div class="row"><label class="b">Choose CSV<input id="file" type="file" accept=".csv,text/csv" multiple hidden></label><button id="del">Remove current</button></div>
+<p id="msg" class="m" role="status"></p>
+</div>
+<p class="m">Predictions only, not an official tide table. Weather and air pressure can shift real water levels. The curve between highs and lows is an estimate.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+let data={};try{data=JSON.parse(localStorage.getItem('tides'))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem('tides',JSON.stringify(data))}catch(e){$('msg').textContent='Could not save on this device. Data lasts until you close the page.'}};
+// Times are kept as NZ wall-clock time, encoded as UTC
+const nowNZ=()=>{const p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Pacific/Auckland',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(x=>p[x.type]=+x.value);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)};
+const hm=t=>new Date(t).toISOString().slice(11,16);
+function parse(txt){const out=[];for(const line of txt.split(/\r?\n/)){const c=line.split(',').map(s=>s.trim());const d=+c[0],m=+c[2],y=+c[3];if(!(d>=1&&d<=31&&m>=1&&m<=12&&y>2000))continue;for(let i=4;i+1<c.length;i+=2){const t=c[i].match(/^(\d{1,2}):(\d\d)$/);if(t&&c[i+1]!=='')out.push([Date.UTC(y,m-1,d,+t[1],+t[2]),+c[i+1]])}}return out}
+// Half-cosine between neighbouring high and low
+function height(a,t){const i=a.findIndex(p=>p[0]>=t);if(i<1)return null;const[t0,h0]=a[i-1],[t1,h1]=a[i];return h0+(h1-h0)*(1-Math.cos(Math.PI*(t-t0)/(t1-t0)))/2}
+const isHigh=(a,i)=>a[i][1]>(a[i-1]||a[i+1])[1];
+function list(sel){const n=Object.keys(data).sort();$('loc').replaceChildren(...n.map(k=>new Option(k,k)));if(sel)$('loc').value=sel;draw()}
+function draw(){const a=data[$('loc').value],v=$('view');if(!a){v.innerHTML='<div class="c">No locations yet. Add a LINZ CSV below to start.</div>';return}
+const start=Date.parse($('day').value+'T00:00Z'),now=nowNZ();let h='';
+const hn=height(a,now),nx=a.findIndex(p=>p[0]>=now);
+if(hn!==null)h+=`<div class="c"><div class="m">Right now</div><div class="big">${hn.toFixed(1)} m</div>${isHigh(a,nx)?'▲ Rising':'▼ Falling'} to ${a[nx][1].toFixed(1)} m at ${hm(a[nx][0])}</div>`;
+const max=Math.max(...a.map(p=>p[1]))+.3,X=t=>(t-start)/864e5*360,Y=m=>160-m/max*140;let pts=[];
+for(let k=0;k<=96;k++){const t=start+k*9e5,m=height(a,t);if(m!==null)pts.push(X(t).toFixed(1)+','+Y(m).toFixed(1))}
+const today=a.map((p,i)=>[...p,i]).filter(p=>p[0]>=start&&p[0]<start+864e5);
+if(!pts.length){v.innerHTML=h+'<div class="c">No data for this date in the loaded files.</div>';return}
+let s=`<svg viewBox="0 0 360 180" role="img" aria-label="Tide height over the day"><polygon fill="var(--sea)" opacity=".25" points="${pts[0].split(',')[0]},160 ${pts.join(' ')} ${pts.at(-1).split(',')[0]},160"/><polyline fill="none" stroke="var(--sea)" stroke-width="3" points="${pts.join(' ')}"/>`;
+for(const hr of[0,6,12,18,24])s+=`<text x="${hr*15}" y="176" text-anchor="${hr?hr<24?'middle':'end':'start'}">${hr}:00</text>`;
+for(const[t,m]of today)s+=`<circle cx="${X(t)}" cy="${Y(m)}" r="4" fill="var(--sea)"/><text x="${Math.min(345,Math.max(15,X(t)))}" y="${Y(m)-8}" text-anchor="middle">${m.toFixed(1)}</text>`;
+if(now>=start&&now<start+864e5)s+=`<line x1="${X(now)}" x2="${X(now)}" y1="10" y2="160" stroke="var(--ink)" stroke-dasharray="4"/>`;
+v.innerHTML=h+`<div class="c"><p id="rd">Touch the chart to read a time</p>${s}<line id="cl" y1="10" y2="160" stroke="var(--ink)" visibility="hidden"/><circle id="cd" r="6" fill="var(--card)" stroke="var(--ink)" stroke-width="2" visibility="hidden"/></svg><ul>${today.map(([t,m,i])=>`<li><span>${isHigh(a,i)?'▲ High':'▼ Low'}</span><b>${hm(t)}</b><span>${m.toFixed(1)} m</span></li>`).join('')}</ul></div>`;scrub(a,start,X,Y)}
+let cur=null;
+function scrub(a,start,X,Y){const svg=$('view').querySelector('svg');const show=()=>{if(cur===null)return;const t=start+cur,m=height(a,t),vis=m===null?'hidden':'visible';$('cl').setAttribute('visibility',vis);$('cd').setAttribute('visibility',vis);if(m===null){$('rd').textContent=hm(t)+': no data';return}$('cl').setAttribute('x1',X(t));$('cl').setAttribute('x2',X(t));$('cd').setAttribute('cx',X(t));$('cd').setAttribute('cy',Y(m));$('rd').textContent=hm(t)+' · about '+m.toFixed(1)+' m'};const move=e=>{const r=svg.getBoundingClientRect();cur=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*1439)*6e4;show()};svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);move(e)};svg.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)move(e)};show()}
+$('file').onchange=async e=>{let last,bad=[];for(const f of e.target.files){const rows=parse(await f.text());if(!rows.length){bad.push(f.name);continue}const name=f.name.replace(/\.csv$/i,'').replace(/[\s_-]*20\d\d.*$/,'')||f.name;const all=new Map([...(data[name]||[]),...rows]);data[name]=[...all].sort((x,y)=>x[0]-y[0]);last=name}
+$('msg').textContent=bad.length?'No tide rows found in: '+bad.join(', '):'Loaded.';save();list(last);e.target.value=''};
+$('del').onclick=()=>{delete data[$('loc').value];save();list()};
+$('day').value=new Date(nowNZ()).toISOString().slice(0,10);
+$('loc').onchange=$('day').onchange=draw;
+setInterval(draw,60000);list();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
