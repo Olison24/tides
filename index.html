@@ -18,11 +18,11 @@ li{display:flex;justify-content:space-between;padding:6px 0}ul{list-style:none;p
 </style>
 <main>
 <h1>Tides</h1>
-<div class="row"><select id="loc" aria-label="Location"></select><input id="day" type="date" aria-label="Date"></div>
+<div class="row"><select id="loc" aria-label="Location"></select><input id="day" type="date" aria-label="Date"><button id="today">Today</button></div>
 <div id="view"></div>
 <div class="c">
 <b>Add a location</b>
-<p class="m">On LINZ’s tide predictions page, download the yearly CSV for your spot, then choose it below. The file name becomes the location name.</p>
+<p class="m">On <a href="https://www.linz.govt.nz/node/10906" target="_blank" rel="noopener" style="color:var(--sea)">LINZ’s tide predictions page</a>, download the yearly CSV for your spot, then choose it below. The file name becomes the location name.</p>
 <div class="row"><label class="b">Choose CSV<input id="file" type="file" accept=".csv,text/csv" multiple hidden></label><button id="del">Remove current</button></div>
 <p id="msg" class="m" role="status"></p>
 </div>
@@ -58,6 +58,9 @@ function scrub(a,start,X,Y){const svg=$('view').querySelector('svg');const show=
 $('file').onchange=async e=>{let last,bad=[];for(const f of e.target.files){const rows=parse(await f.text());if(!rows.length){bad.push(f.name);continue}const name=f.name.replace(/\.csv$/i,'').replace(/[\s_-]*20\d\d.*$/,'')||f.name;const all=new Map([...(data[name]||[]),...rows]);data[name]=[...all].sort((x,y)=>x[0]-y[0]);last=name}
 $('msg').textContent=bad.length?'No tide rows found in: '+bad.join(', '):'Loaded.';save();list(last);e.target.value=''};
 $('del').onclick=()=>{delete data[$('loc').value];save();list()};
+const goToday=()=>{$('day').value=new Date(nowNZ()).toISOString().slice(0,10);cur=null;draw()};
+$('today').onclick=goToday;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)goToday()});
 $('day').value=new Date(nowNZ()).toISOString().slice(0,10);
 $('loc').onchange=$('day').onchange=draw;
 setInterval(draw,60000);list();
