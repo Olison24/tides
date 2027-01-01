@@ -39,8 +39,8 @@ function parse(txt){const out=[];for(const line of txt.split(/\r?\n/)){const c=l
 // Half-cosine between neighbouring high and low
 function height(a,t){const i=a.findIndex(p=>p[0]>=t);if(i<1)return null;const[t0,h0]=a[i-1],[t1,h1]=a[i];return h0+(h1-h0)*(1-Math.cos(Math.PI*(t-t0)/(t1-t0)))/2}
 const isHigh=(a,i)=>a[i][1]>(a[i-1]||a[i+1])[1];
-function list(sel){const n=Object.keys(data).sort();$('loc').replaceChildren(...n.map(k=>new Option(k,k)));if(sel)$('loc').value=sel;draw()}
-function draw(){const a=data[$('loc').value],v=$('view');if(!a){v.innerHTML='<div class="c">No locations yet. Add a LINZ CSV below to start.</div>';return}
+function list(sel){const n=Object.keys(data).sort();$('loc').replaceChildren(...n.map(k=>new Option(k,k)));if(!sel){try{sel=localStorage.getItem('tidesLast')}catch(e){}}if(n.includes(sel))$('loc').value=sel;draw()}
+function draw(){const a=data[$('loc').value],v=$('view');if(a){try{localStorage.setItem('tidesLast',$('loc').value)}catch(e){}}if(!a){v.innerHTML='<div class="c">No locations yet. Add a LINZ CSV below to start.</div>';return}
 const start=Date.parse($('day').value+'T00:00Z'),now=nowNZ();let h='';
 const hn=height(a,now),nx=a.findIndex(p=>p[0]>=now);
 if(hn!==null)h+=`<div class="c"><div class="m">Right now</div><div class="big">${hn.toFixed(1)} m</div>${isHigh(a,nx)?'▲ Rising':'▼ Falling'} to ${a[nx][1].toFixed(1)} m at ${hm(a[nx][0])}</div>`;
